@@ -6,7 +6,8 @@ times each step separately and records how they search.
 
 | | |
 |---|---|
-| Participant link | `https://<your-site>/` — add `?src=friends`, `?src=mturk` or `?src=test` |
+| Participant link | `https://<your-site>/` — add `?src=friends` or `?src=mturk` |
+| Sandbox (try-out, not counted) | `https://<your-site>/sandbox` |
 | Results dashboard | `https://<your-site>/research` (password protected) |
 | Study version | `moving-nyc-2026-12-v1` (stored with every session) |
 | Maps | MTA subway map and subway diagram, April 2026 editions |
@@ -25,7 +26,7 @@ had a floor effect on accuracy. This version is designed around those three prob
 
 ## 2. What a participant does (about 15–20 minutes)
 
-1. **Consent** — what is recorded, 18+ and agreement check boxes.
+1. **Consent** — what the study involves, what is recorded, and an agreement check box.
 2. **About you** — nine questions (NYC residence and years, ride frequency, self-rated knowledge, usual planning tool, other transit systems, age band, colour vision, pointing device).
 3. **Instructions and a three-question check** — must be answered correctly to continue; the number of attempts is recorded.
 4. **Two blocks, one per map**, each with one practice route (with feedback) and four routes that count (no feedback).
@@ -147,8 +148,20 @@ in map coordinates, every zoom and pan, tab-hidden intervals and route-builder a
 5. Approve work by matching the code against the **Sessions** table on the dashboard. A worker who returns
    resumes their own session or is shown their existing code; they cannot take part twice.
 
-For friends use `?src=friends`. Use `?src=test` for your own try-outs: test sessions are stored but excluded
-from balancing and from the default dashboard view. Add `&reset=1` to start a fresh session in the same browser.
+For friends use `?src=friends`.
+
+### Sandbox
+
+`https://<your-site>/sandbox` runs the whole study as a try-out, for you or anyone you want to show it to. A banner
+at the top marks it as a sandbox and has a **Start over** button, so it can be repeated as often as you like.
+
+- Sandbox runs are stored with `source = test`. They never count towards the balancing of routes, maps and hints,
+  they are hidden from the dashboard unless **Source** is set to "Sandbox runs only" or "Everything incl. sandbox",
+  and they are left out of the downloads unless one of those two is selected.
+- The sandbox keeps its own browser session, separate from a real one, so trying it does not disturb a real
+  session in the same browser. (`?src=test` on the main link does the same thing as `/sandbox`.)
+- Someone who has tried the sandbox has already seen the task and some of the routes. Do not also use them as a
+  real participant.
 
 ## 7. Deployment
 

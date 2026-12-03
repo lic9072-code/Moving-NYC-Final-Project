@@ -36,10 +36,11 @@ async function answerAll(extra = {}) {
 }
 
 const worker = source === 'mturk' ? '&workerId=A' + Math.random().toString(36).slice(2, 14).toUpperCase().padEnd(12, 'X') : '';
-await page.goto(`${base}/?src=${source}&reset=1${worker}`);
+const sandbox = source === 'test';   // test runs go through the sandbox page
+await page.goto(sandbox ? `${base}/sandbox?reset=1` : `${base}/?src=${source}&reset=1${worker}`);
 await page.waitForSelector('.consent');
 await shot('consent');
-await page.check('#adult'); await page.check('#agree');
+await page.check('#agree');
 await page.click('text=I agree — begin');
 
 await page.waitForSelector('text=About you');
@@ -62,7 +63,7 @@ for (let i = 0; i < 10; i++) {
   await page.waitForSelector('.cover .ready, .card.center');
   if (await page.$('.card.center')) { await shot('block-intro'); await page.click('.card.center .btn.primary'); }
   await page.waitForSelector('.cover .ready .btn.primary:not([disabled])');
-  const state = await page.evaluate(() => fetch('/api/study?action=state').then(r => r.json()));
+  const state = await page.evaluate(q => fetch('/api/study?action=state' + q).then(r => r.json()), sandbox ? '&sandbox=1' : '');
   const t = state.trial;
   if (i < 2 || i === 5) await shot('ready-' + t.key);
   await page.click('.cover .ready .btn.primary');
@@ -127,6 +128,7 @@ await page.click('button:has-text("Finish")');
 await page.waitForSelector('.code');
 await shot('done');
 console.log('completion code:', await page.textContent('.code'));
+if (sandbox) { await page.click('text=Start another sandbox run'); await page.waitForSelector('.consent'); console.log('sandbox: start over returns to the first page'); }
 console.log(errors.length ? 'BROWSER ERRORS:\n' + errors.join('\n') : 'no browser errors');
 await browser.close();
 if (errors.length) process.exit(1);

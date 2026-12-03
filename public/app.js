@@ -4,12 +4,14 @@ import { runTrial, bullet } from './trial.js';
 
 const app = document.getElementById('app');
 const params = new URLSearchParams(location.search);
+// Sandbox: /sandbox (or ?src=test) runs the whole study as a try-out that is kept out of the results.
+const sandbox = /^\/sandbox\/?$/.test(location.pathname) || (params.get('src') || '').toLowerCase() === 'test';
 let cfg, shownBlock = null;
 
 async function api(action, body) {
   let res;
   try {
-    res = await fetch('/api/study?action=' + action, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+    res = await fetch('/api/study?action=' + action + (sandbox ? '&sandbox=1' : ''), body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
   } catch { throw Object.assign(Error('Could not reach the server. Check your internet connection.'), { status: 0 }); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(Error(data.error || 'Something went wrong. Please try again.'), { status: res.status });
@@ -68,15 +70,15 @@ function gate() {
 
 function consent() {
   progress(null);
-  const s = cfg.study, source = (params.get('src') || 'direct').toLowerCase(), mturk = source === 'mturk';
+  const s = cfg.study, source = sandbox ? 'test' : (params.get('src') || 'direct').toLowerCase(), mturk = source === 'mturk';
   const preview = params.get('assignmentId') === 'ASSIGNMENT_ID_NOT_AVAILABLE';
-  const adult = h('input', { type: 'checkbox', id: 'adult' }), agree = h('input', { type: 'checkbox', id: 'agree' });
+  const agree = h('input', { type: 'checkbox', id: 'agree' });
   const worker = h('input', { type: 'text', id: 'worker', autocomplete: 'off', spellcheck: 'false', placeholder: 'e.g. A1B2C3D4E5F6G7', value: params.get('workerId') || '' });
   const err = errorLine();
   const start = h('button', { class: 'btn primary big', type: 'button' }, 'I agree — begin');
   start.addEventListener('click', () => busy(start, async () => {
-    if (!adult.checked || !agree.checked) throw Error('To take part, please tick both boxes above.');
-    const state = await api('start', { consent: true, adult: true, source, workerId: mturk ? worker.value.trim() : '', assignmentId: params.get('assignmentId') || '', hitId: params.get('hitId') || '', device: deviceInfo() });
+    if (!agree.checked) throw Error('To take part, please tick the box above.');
+    const state = await api('start', { consent: true, source, workerId: mturk ? worker.value.trim() : '', assignmentId: params.get('assignmentId') || '', hitId: params.get('hitId') || '', device: deviceInfo() });
     show(state);
   }, err));
   page(false,
@@ -84,17 +86,16 @@ function consent() {
       h('div', { class: 'eyebrow' }, s.institution + ' · Research study'),
       h('h1', {}, 'How do people read subway maps?'),
       h('p', { class: 'lead' }, `You are invited to take part in a research study on how people find stations and plan routes with transit maps. It takes about ${s.minutes} minutes.`),
+      sandbox && h('p', { class: 'warn' }, 'This is the sandbox: a try-out that works exactly like the real study, but nothing you do here is counted in the results. Use “Start over” at the top whenever you like.'),
       h('div', { class: 'facts' },
         h('div', {}, h('b', {}, 'What you will do'), h('p', {}, 'Answer a few questions about yourself, then use two New York City subway maps to find stations and plan 8 routes (plus 2 practice routes), then answer a few closing questions. You do not need to know New York.')),
         h('div', {}, h('b', {}, 'What is recorded'), h('p', {}, 'Your answers; how long each step takes; where you click, move the cursor, zoom and pan on the map; and basic technical details of your device (screen and window size, browser type). We do not ask for your name, email address or location.', mturk ? ' Your Worker ID is used only to make sure each person takes part once and is stored in scrambled (hashed) form.' : '')),
-        h('div', {}, h('b', {}, 'Risks and benefits'), h('p', {}, 'There are no known risks beyond those of ordinary computer use, and no direct benefit to you.', s.payment && mturk ? ` You will be paid ${s.payment} through Mechanical Turk after you submit your completion code.` : '')),
-        h('div', {}, h('b', {}, 'Your choice'), h('p', {}, 'Taking part is voluntary. You may stop at any time by closing this window. Results are reported only for the group as a whole.')),
         (s.contact || s.irbNote) && h('div', {}, h('b', {}, 'Questions'), h('p', {}, s.contact && `Contact the researcher: ${s.contact}. `, s.irbNote))),
-      h('div', { class: 'need' }, h('b', {}, 'You need: '), 'a laptop or desktop computer with a mouse or trackpad, a browser window at least 1000 pixels wide, and about ', s.minutes, ' minutes without interruptions.'),
+      h('div', { class: 'need' }, h('b', {}, 'You need: '), 'a laptop or desktop computer with a mouse or trackpad, a browser window at least 1000 pixels wide, and about ', s.minutes, ' minutes without interruptions.',
+        s.payment && mturk ? ` You will be paid ${s.payment} through Mechanical Turk after you submit your completion code.` : ''),
       preview
         ? h('p', { class: 'warn' }, 'You are previewing this task. Accept the HIT on Mechanical Turk to begin.')
         : [mturk && h('label', { class: 'field' }, h('span', {}, 'Your Mechanical Turk Worker ID'), worker),
-          h('label', { class: 'check' }, adult, h('span', {}, 'I am 18 years old or older.')),
           h('label', { class: 'check' }, agree, h('span', {}, 'I have read the information above and I agree to take part.')),
           err, start]));
 }
@@ -207,7 +208,8 @@ function done(state) {
   copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(state.code); copy.textContent = 'Copied ✓'; } catch { copy.textContent = 'Select the code and copy it'; } });
   page(false, h('div', { class: 'card center' },
     h('div', { class: 'eyebrow' }, 'Finished'), h('h1', {}, 'Thank you!'),
-    h('p', { class: 'lead' }, 'Your responses have been saved.'),
+    h('p', { class: 'lead' }, sandbox ? 'That is the whole study. This was a sandbox run, so it is not counted in the results.' : 'Your responses have been saved.'),
+    sandbox && h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: startOver }, 'Start another sandbox run')),
     h('div', { class: 'code-box' }, h('small', {}, 'Your completion code'), h('div', { class: 'code' }, state.code), copy),
     state.mturk ? h('p', {}, h('b', {}, 'Go back to Mechanical Turk and paste this code into the HIT'), ' to receive your payment.') : h('p', { class: 'muted' }, 'You do not need to do anything with this code unless the researcher asked you for it.'),
     h('div', { class: 'debrief' }, h('h2', {}, 'What this study is about'),
@@ -222,8 +224,15 @@ function show(state, note) {
   ({ consent, pre, instructions, trial, post, done })[state.step](state, note);
 }
 
+async function startOver() { try { await api('leave', {}); } finally { location.reload(); } }
+
 async function boot() {
   try {
+    if (sandbox) {
+      document.title = 'Sandbox · Subway Map Study';
+      document.querySelector('.brand').after(h('div', { class: 'sandbox' }, h('b', {}, 'Sandbox'), h('span', {}, 'Try-out — not counted in the results'),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: startOver }, 'Start over')));
+    }
     cfg = await api('config');
     document.getElementById('inst').textContent = cfg.study.institution;
     if (params.has('reset')) {   // start over (used for testing)

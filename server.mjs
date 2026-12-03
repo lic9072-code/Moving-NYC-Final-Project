@@ -9,7 +9,7 @@ http.createServer(async (req, res) => {
   try {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (pathname.startsWith('/api/')) { const { default: handler } = await import('./api/study.mjs'); await handler(req, res); return; }
-    const file = pathname === '/' ? '/index.html' : pathname === '/research' ? '/research.html' : pathname;
+    const file = pathname === '/' || pathname === '/sandbox' ? '/index.html' : pathname === '/research' ? '/research.html' : pathname;
     const filename = path.resolve(root, '.' + file);
     if (!filename.startsWith(root + path.sep)) throw Error('Invalid path');
     const data = await readFile(filename);

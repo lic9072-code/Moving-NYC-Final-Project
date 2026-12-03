@@ -147,7 +147,7 @@ const phases = { find_from: { ms: 9000, hiddenMs: 1000, wrong: 1, miss: 2, revea
 
 async function wholeSession(start) {
   const cookies = {};
-  let r = await call('start', { body: { consent: true, adult: true, device: { windowW: 1400, windowH: 900, finePointer: true }, ...start }, cookies });
+  let r = await call('start', { body: { consent: true, device: { windowW: 1400, windowH: 900, finePointer: true }, ...start }, cookies });
   assert.equal(r.status, 200, r.text); assert.equal(r.json.step, 'pre');
   r = await call('survey', { body: { which: 'pre', answers: firstAnswers(PRE_SURVEY) }, cookies }); assert.equal(r.json.step, 'instructions');
   r = await call('quiz', { body: { answers: { q_goal: 'c', q_timer: 'b', q_tools: 'b' } }, cookies }); assert.equal(r.json.passed, false); assert.deepEqual(r.json.wrong, ['q_goal']);
@@ -176,13 +176,13 @@ async function wholeSession(start) {
 
 test('a whole session runs through the API and is stored, scored and exportable', async () => {
   const none = await call('state'); assert.equal(none.json.step, 'consent');
-  assert.equal((await call('start', { body: { consent: true, adult: false } })).status, 400);
-  assert.equal((await call('start', { body: { consent: true, adult: true, source: 'mturk', workerId: 'nope' } })).status, 400, 'MTurk needs a Worker ID');
+  assert.equal((await call('start', { body: { consent: false } })).status, 400);
+  assert.equal((await call('start', { body: { consent: true, source: 'mturk', workerId: 'nope' } })).status, 400, 'MTurk needs a Worker ID');
   const { code, seen } = await wholeSession({ source: 'mturk', workerId: 'A1B2C3D4E5F6G7' });
   assert.equal(new Set(seen.filter(t => !t.practice).map(t => t.from.id)).size, 8);
   assert.equal(seen.filter(t => !t.practice && t.hint).length, 4);
 
-  const back = await call('start', { body: { consent: true, adult: true, source: 'mturk', workerId: 'a1b2c3d4e5f6g7' } });
+  const back = await call('start', { body: { consent: true, source: 'mturk', workerId: 'a1b2c3d4e5f6g7' } });
   assert.equal(back.json.step, 'done'); assert.equal(back.json.code, code, 'the same worker gets the same code, not a second session');
 
   assert.equal((await call('summary')).status, 401);
@@ -208,4 +208,24 @@ test('test sessions do not disturb the balance counters', async () => {
   await wholeSession({ source: 'test' });
   const after = (await call('summary', { cookies: admin })).json;
   assert.deepEqual(after.cells, before); assert.equal(after.participants.length, 2);
+});
+
+test('the sandbox has its own session, is stored as a test run and stays out of the downloads', async () => {
+  const cookies = {};
+  assert.equal((await call('start', { body: { consent: true, source: 'friends' }, cookies })).json.step, 'pre');
+  assert.equal((await call('state&sandbox=1', { cookies })).json.step, 'consent', 'a real session is not visible from the sandbox');
+  const sb = await call('start&sandbox=1', { body: { consent: true, source: 'mturk', workerId: 'A1B2C3D4E5F6G7' }, cookies });
+  assert.equal(sb.json.source, 'test', 'a sandbox run is always a test run'); assert.equal(sb.json.step, 'pre');
+  assert.notEqual(cookies.mnyc_sandbox, cookies.mnyc_session);
+  assert.equal((await call('state', { cookies })).json.source, 'friends');
+  await call('leave&sandbox=1', { body: {}, cookies });
+  assert.equal((await call('state&sandbox=1', { cookies })).json.step, 'consent');
+  assert.equal((await call('state', { cookies })).json.step, 'pre', 'starting the sandbox over keeps the real session');
+
+  const admin = {}; await call('login', { body: { password: 'test-password' }, cookies: admin });
+  const lines = async q => (await call('export&kind=trials' + q, { cookies: admin })).text.trim().split('\r\n');
+  const real = await lines(''), box = await lines('&scope=sandbox'), all = await lines('&scope=all');
+  assert.ok(real.length > 1 && real.slice(1).every(r => !r.includes('"test"')), 'downloads leave sandbox runs out by default');
+  assert.ok(box.length > 1 && box.slice(1).every(r => r.split(',')[1] === '"test"'));
+  assert.equal(all.length, real.length + box.length - 1);
 });

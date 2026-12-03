@@ -34,8 +34,8 @@ async function readBody(req) {
   try { return raw ? JSON.parse(raw) : {}; } catch { throw fail('Malformed request.'); }
 }
 
-async function loadSession(req) {
-  const id = cookie(req, 'mnyc_session');
+async function loadSession(req, name) {
+  const id = cookie(req, name);
   if (!id || !/^[a-f0-9]{40}$/.test(id)) throw fail('No session.', 401);
   const s = await getJson(K.session(id));
   if (!s) throw fail('No session.', 401);
@@ -111,15 +111,17 @@ export default async function handler(req, res) {
     const writes = ['start', 'survey', 'quiz', 'begin', 'answer', 'leave', 'login', 'logout'];
     if (writes.includes(action) && req.method !== 'POST') throw fail('Use POST for this request.', 405);
     const body = req.method === 'POST' ? await readBody(req) : {};
+    // The sandbox (/sandbox) keeps its own session cookie, so a try-out never touches a real session in the same browser.
+    const sandbox = url.searchParams.get('sandbox') === '1', sessionCookie = sandbox ? 'mnyc_sandbox' : 'mnyc_session';
     let out;
 
     if (action === 'config') {
       res.setHeader('Cache-Control', 'public, max-age=300');
       out = publicConfig();
     } else if (action === 'start') {
-      if (body.consent !== true || body.adult !== true) throw fail('You need to agree to take part and confirm you are 18 or older.');
-      let source = clean(body.source, 20).toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'direct';
-      const workerId = clean(body.workerId, 40).toUpperCase();
+      if (body.consent !== true) throw fail('You need to agree to take part.');
+      const source = sandbox ? 'test' : clean(body.source, 20).toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'direct';
+      const workerId = sandbox ? '' : clean(body.workerId, 40).toUpperCase();
       if (source === 'mturk' && !/^A[A-Z0-9]{9,20}$/.test(workerId)) throw fail('Enter your Mechanical Turk Worker ID (it starts with “A”).');
       if (workerId && !/^[A-Z0-9]{6,32}$/.test(workerId)) throw fail('That ID does not look right.');
       let hash = null;
@@ -128,7 +130,7 @@ export default async function handler(req, res) {
         const existingId = await command('GET', K.worker(hash));
         const existing = existingId && await getJson(K.session(existingId));
         if (existing) { // one participation per worker: resume or show the code again
-          setCookie(res, 'mnyc_session', existing.id, 604800);
+          setCookie(res, sessionCookie, existing.id, 604800);
           out = { ...view(existing, await records(existing)), returning: true };
           res.statusCode = 200; res.end(JSON.stringify(out)); return;
         }
@@ -157,13 +159,13 @@ export default async function handler(req, res) {
       const cmds = [['SADD', K.sessions, s.id]];
       if (counted) { cmds.push(['HINCRBY', K.assigned, 'order|' + plan.firstMap, 1]); for (const t of plan.trials) cmds.push(['HINCRBY', K.assigned, cellKey(t), 1]); }
       await pipeline(cmds);
-      setCookie(res, 'mnyc_session', s.id, 604800);
+      setCookie(res, sessionCookie, s.id, 604800);
       out = view(s, {});
     } else if (action === 'leave') {
-      setCookie(res, 'mnyc_session', '', 0); out = { ok: true };
+      setCookie(res, sessionCookie, '', 0); out = { ok: true };
     } else if (['state', 'survey', 'quiz', 'begin', 'answer'].includes(action)) {
       let s;
-      try { s = await loadSession(req); }
+      try { s = await loadSession(req, sessionCookie); }
       catch (e) { if (action !== 'state') throw e; res.statusCode = 200; res.end(JSON.stringify({ step: 'consent' })); return; }   // no session yet
       const rec = await records(s);
       const now = view(s, rec);
@@ -249,7 +251,7 @@ export default async function handler(req, res) {
       if (action === 'summary') out = await research.summary();
       else if (action === 'traces') out = await research.traces(url.searchParams);
       else {
-        const file = await research.exportFile(url.searchParams.get('kind') || 'trials');
+        const file = await research.exportFile(url.searchParams.get('kind') || 'trials', url.searchParams.get('scope') || 'real');
         res.setHeader('Content-Type', file.type);
         res.setHeader('Content-Disposition', `attachment; filename="${file.name}"`);
         res.statusCode = 200; res.end(file.body); return;

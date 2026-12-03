@@ -105,10 +105,11 @@ function render() {
     h('div', { class: 'head' }, h('h1', {}, 'Subway Map Study · Results'),
       h('span', { class: 'note' }, `Design ${S.version} · updated ${new Date(S.generatedAt).toLocaleTimeString()} · refreshes every 20 s`, S.storage === 'local' ? ' · LOCAL TEST STORAGE' : '')),
     h('div', { class: 'filters' },
-      h('label', {}, 'Source', sel('source', [['real', 'All real participants'], ...sources.map(s => [s, s === 'test' ? 'Test sessions only' : s]), ['everything', 'Everything incl. tests']])),
+      h('label', {}, 'Source', sel('source', [['real', 'All real participants'], ...sources.map(s => [s, s === 'test' ? 'Sandbox runs only' : s]), ['everything', 'Everything incl. sandbox']])),
       h('label', {}, 'Sessions', sel('complete', [['all', 'All with saved routes'], ['complete', 'Completed only']])),
       h('label', {}, 'Quality flags', sel('flagged', [['include', 'Include flagged'], ['exclude', 'Exclude flagged']])),
       h('span', { class: 'spacer' }),
+      h('a', { class: 'btn', href: '/sandbox', target: '_blank', rel: 'noopener' }, 'Open the sandbox ↗'),
       h('button', { class: 'btn', onclick: load }, 'Refresh now'),
       h('button', { class: 'btn', onclick: async () => { await api('logout', {}); location.reload(); } }, 'Sign out')),
 
@@ -191,8 +192,9 @@ function render() {
         [...started].reverse().map(p => [p.sid, p.source, new Date(p.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), p.complete ? 'Completed' : 'Stopped at ' + p.step, p.minutes ?? '–', S.mapNames[p.firstMap], `${p.windowW}×${p.windowH}`, p.quizAttempts ?? '–', p.code || '–',
           p.flags.length ? p.flags.map(f => h('span', { class: 'flag' }, f.replaceAll('_', ' '))) : '–', [p.strategy, p.comment].filter(Boolean).join(' · ') || '–']), [null, 'l', 'l', 'l', null, 'l', null, null, 'l', 'l', 'wrapcell'])),
 
-    card('Download the data', 'CSV files open in Excel, R or Python. One row per route, per participant, per train taken, or per click; the raw file has everything including cursor samples.',
-      h('div', { class: 'downloads' }, [['trials', 'Routes (CSV)'], ['participants', 'Participants (CSV)'], ['legs', 'Route legs (CSV)'], ['clicks', 'Clicks (CSV)'], ['raw', 'Everything, raw (JSON)']].map(([k, label]) => h('a', { class: 'btn', href: '/api/study?action=export&kind=' + k }, label)))),
+    card('Download the data', 'CSV files open in Excel, R or Python. One row per route, per participant, per train taken, or per click; the raw file has everything including cursor samples. '
+      + (F.source === 'test' ? 'Source is set to sandbox, so these files contain sandbox runs only.' : F.source === 'everything' ? 'Source is set to everything, so these files include sandbox runs (source = test).' : 'Sandbox runs are left out of these files.'),
+      h('div', { class: 'downloads' }, [['trials', 'Routes (CSV)'], ['participants', 'Participants (CSV)'], ['legs', 'Route legs (CSV)'], ['clicks', 'Clicks (CSV)'], ['raw', 'Everything, raw (JSON)']].map(([k, label]) => h('a', { class: 'btn', href: '/api/study?action=export&kind=' + k + '&scope=' + (F.source === 'test' ? 'sandbox' : F.source === 'everything' ? 'all' : 'real') }, label)))),
   ];
   root.replaceChildren(h('div', { class: 'wrap' }, kids));
   scrollTo(0, scrollY);
