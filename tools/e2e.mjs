@@ -8,7 +8,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const base = process.argv[2] || 'http://127.0.0.1:3000', dir = process.argv[3] || 'e2e-shots', source = process.argv[4] || 'test';
 const style = process.argv[5] || 'good';
 mkdirSync(dir, { recursive: true });
-const browser = await chromium.launch();
+const remote = !/\/\/(127\.0\.0\.1|localhost)/.test(base), proxy = remote && (process.env.HTTPS_PROXY || process.env.https_proxy);   // behind a proxy, a remote site needs it spelled out
+const browser = await chromium.launch(proxy ? { proxy: { server: proxy } } : {});
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const errors = [];
 page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
