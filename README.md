@@ -6,7 +6,7 @@ times each step separately and records how they search.
 
 | | |
 |---|---|
-| Participant link | `https://<your-site>/` — add `?src=friends`, or `?src=connect` for CloudResearch Connect |
+| Participant link | `https://<your-site>/` — add `?src=friends`; CloudResearch Connect uses `https://<your-site>/connect` |
 | Sandbox (try-out, not counted) | `https://<your-site>/sandbox` |
 | Results dashboard | `https://<your-site>/research` (password protected) |
 | Study version | `moving-nyc-2026-12-v1` (stored with every session) |
@@ -143,14 +143,14 @@ in map coordinates, every zoom and pan, tab-hidden intervals and route-builder a
 Amazon Mechanical Turk closed on 30 September 2026, so paid participants are recruited through
 [CloudResearch Connect](https://connect.cloudresearch.com). (The `?src=mturk` link still works in the code but has nowhere to run.)
 
-1. Create a Connect project whose study link is `https://<your-site>/?src=connect`. Connect adds
+1. Create a Connect project whose study link is `https://<your-site>/connect`. Connect adds
    `participantId`, `assignmentId` and `projectId` to the link; the study reads them, so nobody types an ID.
 2. Connect shows a **completion redirect link** and a **completion code** for the project. Set them as
    `CONNECT_COMPLETION_URL` and `CONNECT_COMPLETION_CODE` and redeploy. They are sent to the browser only after
    the last question, never before.
 3. Set `STUDY_PAYMENT` (for example `$4.00`) so the first page states the pay. Tell Connect the study takes
    25 minutes and is for desktop or laptop only.
-4. Test with `https://<your-site>/?src=connect&participantId=TEST&assignmentId=TEST&projectId=TEST`.
+4. Test with `https://<your-site>/connect?participantId=TEST&assignmentId=TEST&projectId=TEST`.
    The ID `TEST` runs as a sandbox session: it ends exactly like a real one but is not counted.
 5. Each Connect ID can take part once; a returning participant resumes or is sent back to Connect.
    The Connect ID is stored with the session (dashboard **Sessions** table and the Participants download)

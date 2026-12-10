@@ -4,8 +4,9 @@ import { runTrial, bullet } from './trial.js';
 
 const app = document.getElementById('app');
 const params = new URLSearchParams(location.search);
-const src = (params.get('src') || 'direct').toLowerCase();
-// Paid participants arrive from a recruiting platform: ?src=connect (CloudResearch Connect adds participantId, assignmentId and projectId).
+// Paid participants arrive from CloudResearch Connect at /connect; Connect adds ?participantId=…&assignmentId=…&projectId=… to that
+// address, so the study link itself carries no query string of its own. (?src=connect works too.)
+const src = /^\/connect\/?$/.test(location.pathname) ? 'connect' : (params.get('src') || 'direct').toLowerCase();
 const platform = ['mturk', 'connect'].includes(src) ? src : '';
 const connectId = platform === 'connect' ? (params.get('participantId') || '').trim() : '';
 // Sandbox: /sandbox (or ?src=test, or Connect's own test link with participantId=TEST) runs the whole study as a try-out that is kept out of the results.

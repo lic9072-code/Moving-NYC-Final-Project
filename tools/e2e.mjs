@@ -41,7 +41,7 @@ const worker = source === 'mturk' ? '&workerId=A' + Math.random().toString(36).s
 const connect = source.startsWith('connect');
 const sandbox = source === 'test' || source === 'connect-test';   // test runs go through the sandbox
 const connectId = source === 'connect-test' ? 'TEST' : 'e2e' + Math.random().toString(36).slice(2, 12);
-await page.goto(connect ? `${base}/?src=connect&reset=1&participantId=${connectId}&assignmentId=TEST&projectId=TEST`
+await page.goto(connect ? `${base}/connect?participantId=${connectId}&assignmentId=TEST&projectId=TEST&reset=1`
   : sandbox ? `${base}/sandbox?reset=1` : `${base}/?src=${source}&reset=1${worker}`);
 await page.waitForSelector('.consent');
 await shot('consent');
