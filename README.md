@@ -6,7 +6,7 @@ times each step separately and records how they search.
 
 | | |
 |---|---|
-| Participant link | `https://<your-site>/` — add `?src=friends` or `?src=mturk` |
+| Participant link | `https://<your-site>/` — add `?src=friends`, or `?src=connect` for CloudResearch Connect |
 | Sandbox (try-out, not counted) | `https://<your-site>/sandbox` |
 | Results dashboard | `https://<your-site>/research` (password protected) |
 | Study version | `moving-nyc-2026-12-v1` (stored with every session) |
@@ -24,14 +24,14 @@ times each step separately and records how they search.
 The first version of this experiment timed the whole task as one number, always showed the same map first, and
 had a floor effect on accuracy. This version is designed around those three problems.
 
-## 2. What a participant does (about 15–20 minutes)
+## 2. What a participant does (about 20–25 minutes)
 
 1. **Consent** — what the study involves, what is recorded, and an agreement check box.
 2. **About you** — nine questions (NYC residence and years, ride frequency, self-rated knowledge, usual planning tool, other transit systems, age band, colour vision, pointing device).
 3. **Instructions and a three-question check** — must be answered correctly to continue; the number of attempts is recorded.
 4. **Two blocks, one per map**, each with one practice route (with feedback) and four routes that count (no feedback).
 5. **Final questions** — ease ratings per map, an attention check, preference, prior exposure to each map, usefulness of the hint, outside help, interruptions, two free-text boxes.
-6. **Completion code** (used to approve Mechanical Turk work).
+6. **Finish**: Connect participants are sent back to Connect; everyone else sees a completion code.
 
 ### One route = three separately timed steps
 
@@ -138,30 +138,23 @@ in map coordinates, every zoom and pan, tab-hidden intervals and route-builder a
   routes with the station shown on request (censored find time), routes flagged `away_over_30s`.
 - With 8 routes per person, 36 completed sessions give 12 observations in every pair × map cell (6 per pair × map × hint cell) and 144 routes per map.
 
-## 6. Running it on Mechanical Turk
+## 6. Running it on CloudResearch Connect
 
-1. Create a **Survey Link** project. Link: `https://<your-site>/?src=mturk`.
-2. Ask for the completion code as the only answer field. Workers enter their Worker ID on the consent page.
-3. Suggested settings: location US, approval rate ≥ 98%, ≥ 500 approved HITs, 45 minutes allotted, state
-   "desktop or laptop only, about 15–20 minutes" in the title and description.
-4. Pay at least the hourly rate your institution requires for 20 minutes of work; set `STUDY_PAYMENT` so the consent page states it.
-5. Approve work by matching the code against the **Sessions** table on the dashboard. A worker who returns
-   resumes their own session or is shown their existing code; they cannot take part twice.
+Amazon Mechanical Turk closed on 30 September 2026, so paid participants are recruited through
+[CloudResearch Connect](https://connect.cloudresearch.com). (The `?src=mturk` link still works in the code but has nowhere to run.)
 
-For friends use `?src=friends`.
-
-### Sandbox
-
-`https://<your-site>/sandbox` runs the whole study as a try-out, for you or anyone you want to show it to. A banner
-at the top marks it as a sandbox and has a **Start over** button, so it can be repeated as often as you like.
-
-- Sandbox runs are stored with `source = test`. They never count towards the balancing of routes, maps and hints,
-  they are hidden from the dashboard unless **Source** is set to "Sandbox runs only" or "Everything incl. sandbox",
-  and they are left out of the downloads unless one of those two is selected.
-- The sandbox keeps its own browser session, separate from a real one, so trying it does not disturb a real
-  session in the same browser. (`?src=test` on the main link does the same thing as `/sandbox`.)
-- Someone who has tried the sandbox has already seen the task and some of the routes. Do not also use them as a
-  real participant.
+1. Create a Connect project whose study link is `https://<your-site>/?src=connect`. Connect adds
+   `participantId`, `assignmentId` and `projectId` to the link; the study reads them, so nobody types an ID.
+2. Connect shows a **completion redirect link** and a **completion code** for the project. Set them as
+   `CONNECT_COMPLETION_URL` and `CONNECT_COMPLETION_CODE` and redeploy. They are sent to the browser only after
+   the last question, never before.
+3. Set `STUDY_PAYMENT` (for example `$4.00`) so the first page states the pay. Tell Connect the study takes
+   25 minutes and is for desktop or laptop only.
+4. Test with `https://<your-site>/?src=connect&participantId=TEST&assignmentId=TEST&projectId=TEST`.
+   The ID `TEST` runs as a sandbox session: it ends exactly like a real one but is not counted.
+5. Each Connect ID can take part once; a returning participant resumes or is sent back to Connect.
+   The Connect ID is stored with the session (dashboard **Sessions** table and the Participants download)
+   so submissions can be approved or rejected on Connect.
 
 ## 7. Deployment
 
@@ -173,7 +166,9 @@ Hosted on Vercel as static files plus one serverless function. Settings (Project
 | `ADMIN_PASSWORD` | yes | Dashboard password; also keys the Worker ID hash. Do not change it during data collection. |
 | `STUDY_CONTACT` | recommended | Researcher name and email shown on the consent and final pages |
 | `STUDY_IRB_NOTE` | if applicable | Protocol number or class-project statement shown on the consent page |
-| `STUDY_PAYMENT` | for MTurk | Payment amount shown to workers |
+| `STUDY_PAYMENT` | for Connect | Payment amount shown to paid participants |
+| `CONNECT_COMPLETION_URL` | for Connect | The project's completion redirect link from Connect |
+| `CONNECT_COMPLETION_CODE` | for Connect | The project's completion code from Connect (fallback if the redirect fails) |
 | `STUDY_INSTITUTION` | no | Defaults to "New York University" |
 
 Production, preview and local data are kept apart by key prefix, so preview deployments never mix with real data.

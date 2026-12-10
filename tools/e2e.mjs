@@ -1,5 +1,6 @@
 // End-to-end check: drives one whole participant session in a real browser against a running
 // server and saves screenshots. Usage: node tools/e2e.mjs [baseUrl] [screenshotDir] [source] [good|sloppy]
+// Sources: test (sandbox), friends, mturk, connect (a Connect participant), connect-test (Connect's own test link).
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { bestRoute } from '../lib/scoring.mjs';
@@ -37,8 +38,11 @@ async function answerAll(extra = {}) {
 }
 
 const worker = source === 'mturk' ? '&workerId=A' + Math.random().toString(36).slice(2, 14).toUpperCase().padEnd(12, 'X') : '';
-const sandbox = source === 'test';   // test runs go through the sandbox page
-await page.goto(sandbox ? `${base}/sandbox?reset=1` : `${base}/?src=${source}&reset=1${worker}`);
+const connect = source.startsWith('connect');
+const sandbox = source === 'test' || source === 'connect-test';   // test runs go through the sandbox
+const connectId = source === 'connect-test' ? 'TEST' : 'e2e' + Math.random().toString(36).slice(2, 12);
+await page.goto(connect ? `${base}/?src=connect&reset=1&participantId=${connectId}&assignmentId=TEST&projectId=TEST`
+  : sandbox ? `${base}/sandbox?reset=1` : `${base}/?src=${source}&reset=1${worker}`);
 await page.waitForSelector('.consent');
 await shot('consent');
 await page.check('#agree');
@@ -129,7 +133,12 @@ await page.click('button:has-text("Finish")');
 await page.waitForSelector('.code');
 await shot('done');
 console.log('completion code:', await page.textContent('.code'));
-if (sandbox) { await page.click('text=Start another sandbox run'); await page.waitForSelector('.consent'); console.log('sandbox: start over returns to the first page'); }
+if (connect) {   // Connect participants are sent back to Connect: check the link, then let the automatic redirect happen without leaving the test
+  const href = await page.getAttribute('a:has-text("Return to Connect")', 'href');
+  await page.route(href, r => r.fulfill({ contentType: 'text/html', body: '<h1>Connect completion page (stub)</h1>' }));
+  await page.waitForURL(href, { timeout: 25000 });
+  console.log('connect: redirected to', href);
+} else if (sandbox) { await page.click('text=Start another sandbox run'); await page.waitForSelector('.consent'); console.log('sandbox: start over returns to the first page'); }
 console.log(errors.length ? 'BROWSER ERRORS:\n' + errors.join('\n') : 'no browser errors');
 await browser.close();
 if (errors.length) process.exit(1);

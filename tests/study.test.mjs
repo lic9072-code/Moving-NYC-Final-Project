@@ -229,3 +229,34 @@ test('the sandbox has its own session, is stored as a test run and stays out of 
   assert.ok(box.length > 1 && box.slice(1).every(r => r.split(',')[1] === '"test"'));
   assert.equal(all.length, real.length + box.length - 1);
 });
+
+test('Connect participants are identified by their Connect ID and sent back to Connect at the end', async () => {
+  assert.equal((await call('start', { body: { consent: true, source: 'connect' } })).status, 400, 'Connect needs a participant ID');
+  assert.equal((await call('start', { body: { consent: true, source: 'connect', workerId: 'TEST' } })).status, 400, 'the test ID never becomes a real session');
+  process.env.CONNECT_COMPLETION_URL = 'https://connect.cloudresearch.com/participant/project/abc123/complete';
+  process.env.CONNECT_COMPLETION_CODE = 'SUBWAY42';
+  const cookies = {};
+  const first = await call('start', { body: { consent: true, source: 'connect', workerId: '6f2Ab9c-d', assignmentId: 'as1', hitId: 'proj1' }, cookies });
+  assert.equal(first.json.platform, 'connect'); assert.equal(first.json.finish, undefined, 'the completion link is not handed out before the end');
+  assert.doesNotMatch(JSON.stringify((await call('config')).json), /SUBWAY42|abc123/, 'nor is it in the public settings');
+  const { code } = await wholeSession({ source: 'connect', workerId: 'c0nnect-Id_2', assignmentId: 'as2', hitId: 'proj1' });
+  const back = await call('start', { body: { consent: true, source: 'connect', workerId: 'C0NNECT-ID_2' } });
+  assert.equal(back.json.step, 'done'); assert.equal(back.json.code, code, 'one participation per Connect ID');
+  assert.deepEqual(back.json.finish, { url: process.env.CONNECT_COMPLETION_URL, code: 'SUBWAY42' });
+
+  process.env.CONNECT_COMPLETION_URL = 'javascript:alert(1)';
+  assert.equal((await call('start', { body: { consent: true, source: 'connect', workerId: 'c0nnect-Id_2' } })).json.finish.url, '', 'only https links are used');
+  process.env.CONNECT_COMPLETION_URL = 'https://connect.cloudresearch.com/participant/project/abc123/complete';
+
+  const tryout = {};   // Connect's test link (participantId=TEST) is run by the browser as a sandbox session
+  const sb = await call('start&sandbox=1', { body: { consent: true, source: 'connect', workerId: 'TEST' }, cookies: tryout });
+  assert.equal(sb.json.source, 'test'); assert.equal(sb.json.platform, 'connect', 'a try-out still ends the way Connect participants will see it');
+
+  const admin = {}; await call('login', { body: { password: 'test-password' }, cookies: admin });
+  const people = (await call('summary', { cookies: admin })).json.participants;
+  assert.ok(people.some(p => p.source === 'connect' && p.pid === 'c0nnect-Id_2' && p.complete), 'the Connect ID is kept as given, for approving submissions');
+  const csv = (await call('export&kind=participants', { cookies: admin })).text.trim().split('\r\n');
+  const col = n => csv[0].split(',').indexOf(`"${n}"`), row = csv.find(r => r.includes('c0nnect-Id_2')).split(',');
+  assert.equal(row[col('platform')], '"connect"'); assert.equal(row[col('assignment_id')], '"as2"'); assert.equal(row[col('project_or_hit_id')], '"proj1"');
+  assert.ok(csv.slice(1).every(r => !r.includes('"test"')), 'the try-out stays out of the download');
+});

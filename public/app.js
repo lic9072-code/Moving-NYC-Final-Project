@@ -4,8 +4,12 @@ import { runTrial, bullet } from './trial.js';
 
 const app = document.getElementById('app');
 const params = new URLSearchParams(location.search);
-// Sandbox: /sandbox (or ?src=test) runs the whole study as a try-out that is kept out of the results.
-const sandbox = /^\/sandbox\/?$/.test(location.pathname) || (params.get('src') || '').toLowerCase() === 'test';
+const src = (params.get('src') || 'direct').toLowerCase();
+// Paid participants arrive from a recruiting platform: ?src=connect (CloudResearch Connect adds participantId, assignmentId and projectId).
+const platform = ['mturk', 'connect'].includes(src) ? src : '';
+const connectId = platform === 'connect' ? (params.get('participantId') || '').trim() : '';
+// Sandbox: /sandbox (or ?src=test, or Connect's own test link with participantId=TEST) runs the whole study as a try-out that is kept out of the results.
+const sandbox = /^\/sandbox\/?$/.test(location.pathname) || src === 'test' || /^test$/i.test(connectId);
 let cfg, shownBlock = null;
 
 async function api(action, body) {
@@ -70,15 +74,16 @@ function gate() {
 
 function consent() {
   progress(null);
-  const s = cfg.study, source = sandbox ? 'test' : (params.get('src') || 'direct').toLowerCase(), mturk = source === 'mturk';
-  const preview = params.get('assignmentId') === 'ASSIGNMENT_ID_NOT_AVAILABLE';
+  const s = cfg.study, mturk = platform === 'mturk' && !sandbox, connect = platform === 'connect', askId = mturk || (connect && !sandbox && !connectId);
+  const preview = platform === 'mturk' && params.get('assignmentId') === 'ASSIGNMENT_ID_NOT_AVAILABLE';
   const agree = h('input', { type: 'checkbox', id: 'agree' });
-  const worker = h('input', { type: 'text', id: 'worker', autocomplete: 'off', spellcheck: 'false', placeholder: 'e.g. A1B2C3D4E5F6G7', value: params.get('workerId') || '' });
+  const worker = h('input', { type: 'text', id: 'worker', autocomplete: 'off', spellcheck: 'false', placeholder: connect ? 'Copy it from your Connect account' : 'e.g. A1B2C3D4E5F6G7', value: params.get('workerId') || '' });
   const err = errorLine();
   const start = h('button', { class: 'btn primary big', type: 'button' }, 'I agree — begin');
   start.addEventListener('click', () => busy(start, async () => {
     if (!agree.checked) throw Error('To take part, please tick the box above.');
-    const state = await api('start', { consent: true, source, workerId: mturk ? worker.value.trim() : '', assignmentId: params.get('assignmentId') || '', hitId: params.get('hitId') || '', device: deviceInfo() });
+    const state = await api('start', { consent: true, source: sandbox ? platform || 'test' : src, workerId: connect ? connectId || worker.value.trim() : mturk ? worker.value.trim() : '',
+      assignmentId: params.get('assignmentId') || '', hitId: params.get('hitId') || params.get('projectId') || '', device: deviceInfo() });
     show(state);
   }, err));
   page(false,
@@ -89,13 +94,15 @@ function consent() {
       sandbox && h('p', { class: 'warn' }, 'This is the sandbox: a try-out that works exactly like the real study, but nothing you do here is counted in the results. Use “Start over” at the top whenever you like.'),
       h('div', { class: 'facts' },
         h('div', {}, h('b', {}, 'What you will do'), h('p', {}, 'Answer a few questions about yourself, then use two New York City subway maps to find stations and plan 8 routes (plus 2 practice routes), then answer a few closing questions. You do not need to know New York.')),
-        h('div', {}, h('b', {}, 'What is recorded'), h('p', {}, 'Your answers; how long each step takes; where you click, move the cursor, zoom and pan on the map; and basic technical details of your device (screen and window size, browser type). We do not ask for your name, email address or location.', mturk ? ' Your Worker ID is used only to make sure each person takes part once and is stored in scrambled (hashed) form.' : '')),
+        h('div', {}, h('b', {}, 'What is recorded'), h('p', {}, 'Your answers; how long each step takes; where you click, move the cursor, zoom and pan on the map; and basic technical details of your device (screen and window size, browser type). We do not ask for your name, email address or location.', mturk ? ' Your Worker ID is used only to make sure each person takes part once and is stored in scrambled (hashed) form.' : '',
+          connect && !sandbox ? ' Your Connect ID is saved with your responses so that your submission can be approved and paid.' : '')),
         (s.contact || s.irbNote) && h('div', {}, h('b', {}, 'Questions'), h('p', {}, s.contact && `Contact the researcher: ${s.contact}. `, s.irbNote))),
       h('div', { class: 'need' }, h('b', {}, 'You need: '), 'a laptop or desktop computer with a mouse or trackpad, a browser window at least 1000 pixels wide, and about ', s.minutes, ' minutes without interruptions.',
-        s.payment && mturk ? ` You will be paid ${s.payment} through Mechanical Turk after you submit your completion code.` : ''),
+        s.payment && mturk ? ` You will be paid ${s.payment} through Mechanical Turk after you submit your completion code.` : '',
+        s.payment && connect ? ` You will be paid ${s.payment} through Connect after you finish the study and return to Connect.` : ''),
       preview
         ? h('p', { class: 'warn' }, 'You are previewing this task. Accept the HIT on Mechanical Turk to begin.')
-        : [mturk && h('label', { class: 'field' }, h('span', {}, 'Your Mechanical Turk Worker ID'), worker),
+        : [askId && h('label', { class: 'field' }, h('span', {}, connect ? 'Your Connect ID' : 'Your Mechanical Turk Worker ID'), worker),
           h('label', { class: 'check' }, agree, h('span', {}, 'I have read the information above and I agree to take part.')),
           err, start]));
 }
@@ -205,18 +212,32 @@ function post(state) {
 function done(state) {
   progress('Finished', 1);
   const copy = h('button', { class: 'btn ghost small', type: 'button' }, 'Copy');
-  copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(state.code); copy.textContent = 'Copied ✓'; } catch { copy.textContent = 'Select the code and copy it'; } });
+  const fin = state.finish;                    // set for participants who came from Connect
+  const shownCode = fin ? fin.code || state.code : state.code;
+  copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(shownCode); copy.textContent = 'Copied ✓'; } catch { copy.textContent = 'Select the code and copy it'; } });
+  let returnBox = null;
+  if (fin) {
+    const codeBox = h('div', { class: 'code-box' }, h('small', {}, fin.url ? 'If the button does not work, enter this completion code on Connect' : 'Your completion code'), h('div', { class: 'code' }, shownCode), copy);
+    if (fin.url) {
+      const count = h('p', { class: 'muted' });
+      let left = 15;
+      const tick = () => { if (!count.isConnected && left < 15) return; count.textContent = `You will be sent back automatically in ${left} seconds.`; if (left-- <= 0) location.href = fin.url; else setTimeout(tick, 1000); };
+      setTimeout(tick, 0);
+      returnBox = [h('p', {}, h('b', {}, 'One last step: return to Connect so your submission is recorded and you are paid.')),
+        h('p', {}, h('a', { class: 'btn primary big', href: fin.url }, 'Return to Connect')), count, codeBox];
+    } else returnBox = [codeBox, h('p', {}, h('b', {}, 'Go back to Connect and enter this code'), ' to finish and receive your payment.')];
+  }
   page(false, h('div', { class: 'card center' },
     h('div', { class: 'eyebrow' }, 'Finished'), h('h1', {}, 'Thank you!'),
     h('p', { class: 'lead' }, sandbox ? 'That is the whole study. This was a sandbox run, so it is not counted in the results.' : 'Your responses have been saved.'),
     sandbox && h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: startOver }, 'Start another sandbox run')),
-    h('div', { class: 'code-box' }, h('small', {}, 'Your completion code'), h('div', { class: 'code' }, state.code), copy),
-    state.mturk ? h('p', {}, h('b', {}, 'Go back to Mechanical Turk and paste this code into the HIT'), ' to receive your payment.') : h('p', { class: 'muted' }, 'You do not need to do anything with this code unless the researcher asked you for it.'),
+    fin ? returnBox : [h('div', { class: 'code-box' }, h('small', {}, 'Your completion code'), h('div', { class: 'code' }, state.code), copy),
+      state.mturk ? h('p', {}, h('b', {}, 'Go back to Mechanical Turk and paste this code into the HIT'), ' to receive your payment.') : h('p', { class: 'muted' }, 'You do not need to do anything with this code unless the researcher asked you for it.')],
     h('div', { class: 'debrief' }, h('h2', {}, 'What this study is about'),
       h('p', {}, 'New York City has two official subway maps. Map A is the geographic-style map, which follows the shape of the city. Map B is the diagram-style map introduced in 2025, which straightens the lines and spaces stations evenly. We are measuring whether people find stations and plan routes faster or more accurately on one than on the other, and whether being told which trains serve the starting station changes that.'),
       h('p', {}, 'Everyone gets a different random mix of routes, maps and hints. Please do not share details with others who might take part.'),
       cfg.study.contact && h('p', {}, 'Questions? Contact ', cfg.study.contact, '.')),
-    h('p', { class: 'muted' }, 'You can now close this window.')));
+    !fin && h('p', { class: 'muted' }, 'You can now close this window.')));
 }
 
 function show(state, note) {

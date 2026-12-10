@@ -187,10 +187,10 @@ function render() {
       h('div', { class: 'legend' }, h('span', {}, h('i', { style: 'background:var(--series-1)' }), 'Cursor path'), h('span', {}, h('i', { style: 'background:var(--good)' }), '● Correct click'), h('span', {}, h('i', { style: 'background:var(--critical)' }), '✕ Wrong station'), h('span', {}, h('i', { style: 'background:var(--text-secondary)' }), '○ Empty area / other')),
       h('div', { id: 'trace', class: 'trace' }), h('p', { id: 'trace-note', class: 'note' })),
 
-    card('Sessions', 'Newest first. Use the completion code to approve Mechanical Turk work. Flags mark data to inspect, not automatic exclusions.',
-      table(['Session', 'Source', 'Started', 'Status', 'Minutes', 'First map', 'Window', 'Quiz tries', 'Code', 'Flags', 'Comment'],
-        [...started].reverse().map(p => [p.sid, p.source, new Date(p.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), p.complete ? 'Completed' : 'Stopped at ' + p.step, p.minutes ?? '–', S.mapNames[p.firstMap], `${p.windowW}×${p.windowH}`, p.quizAttempts ?? '–', p.code || '–',
-          p.flags.length ? p.flags.map(f => h('span', { class: 'flag' }, f.replaceAll('_', ' '))) : '–', [p.strategy, p.comment].filter(Boolean).join(' · ') || '–']), [null, 'l', 'l', 'l', null, 'l', null, null, 'l', 'l', 'wrapcell'])),
+    card('Sessions', 'Newest first. Use the participant ID to approve or reject Connect submissions. Flags mark data to inspect, not automatic exclusions.',
+      table(['Session', 'Source', 'Participant ID', 'Started', 'Status', 'Minutes', 'First map', 'Window', 'Quiz tries', 'Code', 'Flags', 'Comment'],
+        [...started].reverse().map(p => [p.sid, p.source, p.pid || '–', new Date(p.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), p.complete ? 'Completed' : 'Stopped at ' + p.step, p.minutes ?? '–', S.mapNames[p.firstMap], `${p.windowW}×${p.windowH}`, p.quizAttempts ?? '–', p.code || '–',
+          p.flags.length ? p.flags.map(f => h('span', { class: 'flag' }, f.replaceAll('_', ' '))) : '–', [p.strategy, p.comment].filter(Boolean).join(' · ') || '–']), [null, 'l', 'l', 'l', 'l', null, 'l', null, null, 'l', 'l', 'wrapcell'])),
 
     card('Download the data', 'CSV files open in Excel, R or Python. One row per route, per participant, per train taken, or per click; the raw file has everything including cursor samples. '
       + (F.source === 'test' ? 'Source is set to sandbox, so these files contain sandbox runs only.' : F.source === 'everything' ? 'Source is set to everything, so these files include sandbox runs (source = test).' : 'Sandbox runs are left out of these files.'),

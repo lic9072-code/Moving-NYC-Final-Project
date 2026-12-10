@@ -46,9 +46,21 @@ async function records(s) {
   return Object.fromEntries(RECORDS.map((r, i) => [r, values[i]]));
 }
 
+// Recruiting platforms that pay participants. The platform is remembered separately from the source so a sandbox
+// try-out of a platform link (source "test") still ends the way that platform's participants will see it.
+const PLATFORMS = ['mturk', 'connect'];
+const platformOf = s => s.platform || (s.source === 'mturk' ? 'mturk' : '');
+// Where a Connect participant goes when they finish. CloudResearch Connect issues one completion link and one
+// completion code per project; they are only handed out once the last question is answered.
+function finish(s) {
+  if (platformOf(s) !== 'connect') return null;
+  const url = (process.env.CONNECT_COMPLETION_URL || '').trim();
+  return { url: /^https:\/\/[^\s"'<>]+$/.test(url) ? url : '', code: clean(process.env.CONNECT_COMPLETION_CODE, 40) };
+}
+
 // What the participant's browser should show next. Never includes an answer key.
 function view(s, rec) {
-  const base = { id: s.id.slice(0, 8), source: s.source, storage: storageMode, total: 8 };
+  const base = { id: s.id.slice(0, 8), source: s.source, platform: platformOf(s), storage: storageMode, total: 8 };
   if (!rec.pre) return { ...base, step: 'pre' };
   if (!rec.quiz) return { ...base, step: 'instructions' };
   const key = TRIAL_KEYS.find(k => !rec['t:' + k]);
@@ -57,7 +69,7 @@ function view(s, rec) {
     return { ...base, step: 'trial', trial: publicTrial(s.plan, key), completed: done, blockStart: key === 'p1' || key === 'p2', firstMap: s.plan.firstMap };
   }
   if (!rec.post) return { ...base, step: 'post', mapOrder: [s.plan.firstMap, s.plan.firstMap === 'geographic' ? 'diagram' : 'geographic'] };
-  return { ...base, step: 'done', code: rec.done?.code, mturk: s.source === 'mturk' };
+  return { ...base, step: 'done', code: rec.done?.code, mturk: s.source === 'mturk', finish: finish(s) };
 }
 
 function validateSurvey(defs, answers) {
@@ -120,10 +132,16 @@ export default async function handler(req, res) {
       out = publicConfig();
     } else if (action === 'start') {
       if (body.consent !== true) throw fail('You need to agree to take part.');
-      const source = sandbox ? 'test' : clean(body.source, 20).toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'direct';
-      const workerId = sandbox ? '' : clean(body.workerId, 40).toUpperCase();
+      const asked = clean(body.source, 20).toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'direct';
+      const platform = PLATFORMS.includes(asked) ? asked : '';
+      const source = sandbox ? 'test' : asked;
+      const participantId = sandbox ? '' : clean(body.workerId, 64);
+      const workerId = participantId.toUpperCase();
       if (source === 'mturk' && !/^A[A-Z0-9]{9,20}$/.test(workerId)) throw fail('Enter your Mechanical Turk Worker ID (it starts with “A”).');
-      if (workerId && !/^[A-Z0-9]{6,32}$/.test(workerId)) throw fail('That ID does not look right.');
+      if (source === 'connect') {
+        if (!/^[A-Z0-9_-]{4,64}$/.test(workerId)) throw fail('Your Connect ID is missing. Please open this study from its page on Connect.');
+        if (workerId === 'TEST') throw fail('This is a test link. Reload the page to run it as a try-out.');   // the browser sends test links to the sandbox
+      } else if (workerId && !/^[A-Z0-9]{6,32}$/.test(workerId)) throw fail('That ID does not look right.');
       let hash = null;
       if (workerId) {
         hash = await workerHash(workerId);
@@ -145,7 +163,8 @@ export default async function handler(req, res) {
       const plan = makePlan(counts);
       const d = body.device || {};
       const s = {
-        id: randomBytes(20).toString('hex'), version: VERSION, createdAt: new Date().toISOString(), source, workerHash: hash,
+        id: randomBytes(20).toString('hex'), version: VERSION, createdAt: new Date().toISOString(), source, platform, workerHash: hash,
+        participantId: source === 'connect' ? participantId : '',   // Connect IDs are kept so submissions can be approved; MTurk IDs were only ever stored hashed
         assignmentId: clean(body.assignmentId, 60), hitId: clean(body.hitId, 60), plan, counted,
         device: {
           userAgent: clean(req.headers['user-agent'], 300), language: clean(d.language, 20), platform: clean(d.platform, 40),
